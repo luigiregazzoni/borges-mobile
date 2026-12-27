@@ -73,7 +73,7 @@ async function notifica(titolo, testo, etichetta, altro) {
   try {
     if (!('Notification' in self) || Notification.permission !== 'granted') return;
     const reg = self.registration || await navigator.serviceWorker.ready;
-    await reg.showNotification(titolo, { body: testo, icon: 'borges-192.png', lang: 'it', tag: etichetta, ...altro });
+    await reg.showNotification(titolo, { body: testo, icon: 'borges-192.png', lang: 'it', silent: true, tag: etichetta, ...altro });
   } catch (e) { /* notifiche non disponibili */ }
 }
 
