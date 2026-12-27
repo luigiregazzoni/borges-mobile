@@ -68,20 +68,32 @@ function base64(dati) {
   });
 }
 
-/** Invia i file in attesa. Restituisce quanti ne restano; un errore di rete li lascia in coda. */
-async function invia() {
+/** Notifica di Android, se l'utente l'ha consentita. Non deve mai fermare l'invio. */
+async function notifica(titolo, testo, etichetta) {
+  try {
+    if (!('Notification' in self) || Notification.permission !== 'granted') return;
+    const reg = self.registration || await navigator.serviceWorker.ready;
+    await reg.showNotification(titolo, { body: testo, icon: 'borges-192.png', lang: 'it', tag: etichetta });
+  } catch (e) { /* notifiche non disponibili */ }
+}
+
+/** Invia i file in attesa. daSolo: spedizione in sottofondo, senza app aperta.
+    Restituisce quanti ne restano; un errore di rete li lascia in coda. */
+async function invia(daSolo) {
   return navigator.locks.request('borges-invio', async () => {
     const indirizzo = await leggiDato('indirizzo');
+    const password = await leggiDato('password');
     const coda = (await tutti()).filter(f => f.stato === 'attesa');
-    if (!indirizzo) return coda.length;
-    let restano = coda.length;
+    if (!indirizzo || !password) return coda.length;
+    let restano = coda.length, passwordErrata = false;
+    const arrivati = [], rifiutati = [];
     for (const f of coda) {
       let r;
       try {
         // text/plain evita una richiesta preliminare che Google non accetta
         const x = await fetch(indirizzo, {
           method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ id: f.id, nome: f.nome, tipo: f.tipo, byte: f.byte, dati: await base64(f.dati) })
+          body: JSON.stringify({ password, id: f.id, nome: f.nome, tipo: f.tipo, byte: f.byte, dati: await base64(f.dati) })
         });
         r = await x.json();
       } catch (e) {
@@ -89,15 +101,28 @@ async function invia() {
         break;
       }
       if (r.ok) {
-        await salva({ ...f, dati: null, stato: 'inviato', errore: '', quando: Date.now() });
+        await salva({ ...f, dati: null, stato: 'inviato', daSolo: !!daSolo, errore: '', quando: Date.now() });
         restano--;
+        arrivati.push(f.nome);
+      } else if (r.password) {
+        passwordErrata = true;
+        await scriviDato('password', '');   // l'app la chiede di nuovo; i documenti restano in coda
+        await salva({ ...f, errore: 'In attesa della password: ' + r.errore + '.' });
+        break;
       } else if (r.riprova) {
         await salva({ ...f, errore: 'Non riuscito: ' + r.errore + '. Riprovo.' });
       } else {
         await salva({ ...f, stato: 'errore', errore: 'Rifiutato: ' + r.errore + '.' });
         restano--;
+        rifiutati.push(f.nome);
       }
     }
+    if (arrivati.length) {
+      await notifica(arrivati.length === 1 ? 'Arrivato su Drive' : arrivati.length + ' documenti arrivati su Drive',
+        arrivati.join('\n'), 'arrivo-' + Date.now());
+    }
+    if (rifiutati.length) await notifica('Documento non salvato', rifiutati.join('\n') + '\nApri Borges per i dettagli.', 'rifiuto');
+    if (passwordErrata) await notifica('Borges: password da inserire', 'I documenti sono in attesa. Apri Borges e scrivi la password.', 'password');
     for (const f of (await tutti()).filter(f => f.stato === 'inviato').slice(0, -20)) await togli(f.id);
     return restano;
   });

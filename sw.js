@@ -1,15 +1,18 @@
 /* Riceve i file dal menu Condividi, anche senza rete, e li invia quando la rete torna. */
 importScripts('coda.js');
-const VERSIONE = 'borges-1';
-const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'icona-192.png', 'icona-512.png'];
+const VERSIONE = 'borges-2';
+const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'borges-192.png', 'borges-512.png', 'borges-pieno-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(PAGINE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(PAGINE.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('borges-') && k !== VERSIONE) await caches.delete(k);
+    const vecchie = (await caches.keys()).filter(k => k.startsWith('borges-') && k !== VERSIONE);
+    for (const k of vecchie) await caches.delete(k);
     await self.clients.claim();
+    // aggiornamento: le finestre aperte passano subito alla versione nuova
+    if (vecchie.length) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
   })());
 });
 
@@ -45,8 +48,16 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('sync', e => {
   if (e.tag !== 'invia') return;
-  e.waitUntil(invia().then(async restano => {
+  e.waitUntil(invia(true).then(async restano => {
     await avvisa();
-    if (restano && await leggiDato('indirizzo')) throw new Error('restano file da inviare');   // il telefono riprova
+    if (restano && e.lastChance) {
+      await notifica('Borges: invio non riuscito', 'Ci sono documenti in attesa. Apri Borges per inviarli.', 'attesa');
+    }
+    if (restano && await leggiDato('indirizzo') && await leggiDato('password')) throw new Error('restano file da inviare');   // il telefono riprova
   }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(c => c.length ? c[0].focus() : self.clients.openWindow('./')));
 });

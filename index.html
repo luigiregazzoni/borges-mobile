@@ -7,11 +7,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://script.google.com https://script.googleusercontent.com">
 <title>Borges</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icona-192.png">
-<meta name="theme-color" content="#1f3a34">
+<link rel="icon" href="borges.ico">
+<meta name="theme-color" content="#17324d">
 <style>
-  :root { --carta: #faf8f4; --testo: #26211f; --tenue: #6b625d; --riga: #ddd5cc; --accento: #1f3a34; --su: #fff; --male: #a3241b; }
-  @media (prefers-color-scheme: dark) { :root { --carta: #1c1917; --testo: #efe9e3; --tenue: #a89e96; --riga: #3b3531; --accento: #d8b56a; --su: #1c1917; --male: #f0968e; } }
+  :root { --carta: #faf8f4; --testo: #26211f; --tenue: #6b625d; --riga: #ddd5cc; --accento: #17324d; --su: #fff; --male: #a3241b; }
+  @media (prefers-color-scheme: dark) { :root { --carta: #1c1917; --testo: #efe9e3; --tenue: #a89e96; --riga: #3b3531; --accento: #e9b44c; --su: #1c1917; --male: #f0968e; } }
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 34rem; padding: 1.5rem 1.25rem 3rem; background: var(--carta); color: var(--testo); font: 1.05rem/1.5 system-ui, sans-serif; }
   h1 { font: 600 1.9rem/1.2 Georgia, serif; margin: 0 0 .25rem; }
@@ -31,11 +31,15 @@
 <p class="tenue">Da un documento: Condividi, poi Borges.</p>
 <p id="avviso" role="status"></p>
 <button id="installa" hidden>Installa sul telefono</button>
+<button id="notifiche" hidden>Avvisami quando un file arriva</button>
+<p id="bloccate" class="tenue" hidden>Le notifiche di Borges sono bloccate: si riattivano dalle impostazioni di Android.</p>
 
 <section id="collega" hidden>
   <h2>Collega Google Drive</h2>
   <label for="indirizzo">Incolla l'indirizzo dell'app web creata su Google. Finisce con «/exec».</label>
   <input id="indirizzo" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+  <label for="password">Password scelta nello script Google</label>
+  <input id="password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button id="salva">Collega</button>
 </section>
 
