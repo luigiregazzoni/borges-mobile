@@ -1,6 +1,6 @@
 /* Riceve i file dal menu Condividi, anche senza rete, e li invia quando la rete torna. */
 importScripts('coda.js');
-const VERSIONE = 'borges-2';
+const VERSIONE = 'borges-3';
 const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'borges-192.png', 'borges-512.png', 'borges-pieno-512.png'];
 
 self.addEventListener('install', e => {
@@ -33,6 +33,7 @@ async function ricevi(richiesta) {
     esito = 'errore';
   }
   try { await self.registration.sync.register('invia'); } catch (e) { /* invio all'apertura dell'app */ }
+  if (!navigator.onLine) await segnaAttesa();
   return Response.redirect('./?esito=' + esito, 303);
 }
 
@@ -48,13 +49,18 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('sync', e => {
   if (e.tag !== 'invia') return;
-  e.waitUntil(invia(true).then(async restano => {
-    await avvisa();
-    if (restano && e.lastChance) {
-      await notifica('Borges: invio non riuscito', 'Ci sono documenti in attesa. Apri Borges per inviarli.', 'attesa');
+  e.waitUntil((async () => {
+    await scriviDato('sottofondo', Date.now());
+    let restano = 1;
+    // appena torna la rete i primi tentativi possono fallire: meglio insistere subito che aspettare Android
+    for (const pausa of [0, 5000, 15000, 30000]) {
+      await new Promise(r => setTimeout(r, pausa));
+      restano = await invia(true);
+      if (!restano) break;
     }
+    await avvisa();
     if (restano && await leggiDato('indirizzo') && await leggiDato('password')) throw new Error('restano file da inviare');   // il telefono riprova
-  }));
+  })());
 });
 
 self.addEventListener('notificationclick', e => {

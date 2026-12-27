@@ -6,6 +6,8 @@ function avviso(t, male) {
   $('avviso').className = male ? 'errore' : '';
 }
 
+const quando = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 async function mostra() {
   const indirizzo = await leggiDato('indirizzo'), file = (await tutti()).reverse();
   const attesa = file.filter(f => f.stato === 'attesa').length;
@@ -17,12 +19,15 @@ async function mostra() {
   $('notifiche').hidden = !collegato || permesso !== 'default';
   $('bloccate').hidden = !collegato || permesso !== 'denied';
   $('invia').hidden = !attesa || !collegato;
+  const rifiuto = await leggiDato('rifiuto'), ultimo = await leggiDato('sottofondo');
+  $('stato').textContent = !collegato ? '' : rifiuto ? 'Invio ad app chiusa non disponibile: ' + rifiuto
+    : 'Ultimo invio tentato ad app chiusa: ' + (ultimo ? quando(ultimo) : 'mai');
   $('titolo').textContent = attesa ? (attesa === 1 ? '1 documento in attesa' : attesa + ' documenti in attesa') : 'Documenti';
   $('elenco').replaceChildren(...file.map(f => {
     const li = document.createElement('li'), s = document.createElement('small');
     li.className = f.stato;
     li.append(f.nome, s);
-    const ora = new Date(f.quando).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const ora = quando(f.quando);
     s.textContent = f.stato === 'inviato' ? 'Arrivato su Drive, ' + ora + (f.daSolo ? ', partito da solo' : '')
       : f.stato === 'errore' ? f.errore
       : f.errore || (navigator.onLine ? 'In attesa di invio' : 'In attesa della rete');
@@ -48,9 +53,10 @@ async function manda() {
   // la richiesta di invio in sottofondo fatta durante la condivisione puo' essere rifiutata: si rifa' da qui
   const inAttesa = async () => (await tutti()).some(f => f.stato === 'attesa');
   if (await inAttesa()) {
-    try { await (await navigator.serviceWorker.ready).sync.register('invia'); } catch (e) { /* resta l'invio con l'app aperta */ }
+    try { await (await navigator.serviceWorker.ready).sync.register('invia'); await scriviDato('rifiuto', ''); }
+    catch (e) { await scriviDato('rifiuto', String(e && e.message || e)); }   // resta l'invio con l'app aperta
   }
-  if (navigator.onLine) await invia();
+  if (navigator.onLine) await invia(); else await segnaAttesa();
   await mostra();
   // appena torna la rete il primo tentativo puo' fallire: con l'app aperta si riprova
   if (await inAttesa()) orologio = setTimeout(manda, 10000);

@@ -69,11 +69,27 @@ function base64(dati) {
 }
 
 /** Notifica di Android, se l'utente l'ha consentita. Non deve mai fermare l'invio. */
-async function notifica(titolo, testo, etichetta) {
+async function notifica(titolo, testo, etichetta, altro) {
   try {
     if (!('Notification' in self) || Notification.permission !== 'granted') return;
     const reg = self.registration || await navigator.serviceWorker.ready;
-    await reg.showNotification(titolo, { body: testo, icon: 'borges-192.png', lang: 'it', tag: etichetta });
+    await reg.showNotification(titolo, { body: testo, icon: 'borges-192.png', lang: 'it', tag: etichetta, ...altro });
+  } catch (e) { /* notifiche non disponibili */ }
+}
+
+/** Tiene una notifica fissa finche' ci sono documenti in attesa: cosi' si sa quando bisogna rientrare. */
+async function segnaAttesa() {
+  const n = (await tutti()).filter(f => f.stato === 'attesa').length;
+  if (n === (await leggiDato('segnalati') || 0)) return;   // gia' detto, anche se la notifica e' stata chiusa
+  await scriviDato('segnalati', n);
+  if (n) {
+    await notifica(n === 1 ? '1 documento non ancora inviato' : n + ' documenti non ancora inviati',
+      'Quando hai rete, tocca qui per inviare.', 'attesa', { requireInteraction: true });
+    return;
+  }
+  try {
+    const reg = self.registration || await navigator.serviceWorker.ready;
+    for (const x of await reg.getNotifications({ tag: 'attesa' })) x.close();
   } catch (e) { /* notifiche non disponibili */ }
 }
 
@@ -92,7 +108,7 @@ async function invia(daSolo) {
       try {
         // text/plain evita una richiesta preliminare che Google non accetta
         const x = await fetch(indirizzo, {
-          method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(daSolo ? 150000 : 600000), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ password, id: f.id, nome: f.nome, tipo: f.tipo, byte: f.byte, dati: await base64(f.dati) })
         });
         r = await x.json();
@@ -123,6 +139,7 @@ async function invia(daSolo) {
     }
     if (rifiutati.length) await notifica('Documento non salvato', rifiutati.join('\n') + '\nApri Borges per i dettagli.', 'rifiuto');
     if (passwordErrata) await notifica('Borges: password da inserire', 'I documenti sono in attesa. Apri Borges e scrivi la password.', 'password');
+    await segnaAttesa();
     for (const f of (await tutti()).filter(f => f.stato === 'inviato').slice(0, -20)) await togli(f.id);
     return restano;
   });
