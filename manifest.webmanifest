@@ -1,0 +1,24 @@
+{
+  "id": "/borges-mobile/", "name": "Borges", "short_name": "Borges", "lang": "it",
+  "description": "Invia documenti alla biblioteca Borges dal menu Condividi, anche senza rete.",
+  "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#faf8f4", "theme_color": "#1f3a34",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./ricevi", "method": "POST", "enctype": "multipart/form-data",
+    "params": {
+      "title": "titolo", "text": "testo", "url": "indirizzo",
+      "files": [{
+        "name": "file",
+        "accept": ["application/pdf", ".pdf", "application/epub+zip", ".epub", "application/msword", ".doc",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+          "application/vnd.oasis.opendocument.text", ".odt", "application/rtf", "text/rtf", ".rtf",
+          "text/plain", ".txt", "text/html", ".html", ".htm", "image/vnd.djvu", ".djvu", "application/octet-stream"]
+      }]
+    }
+  }
+}

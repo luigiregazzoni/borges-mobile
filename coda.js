@@ -1,0 +1,104 @@
+/* Coda di Borges sul telefono: i file restano qui finche' Google Drive non conferma di averli ricevuti. */
+const FORMATI = ['pdf', 'epub', 'doc', 'docx', 'rtf', 'odt', 'txt', 'htm', 'html', 'djvu', 'lcpdf'];
+const PER_TIPO = {
+  'application/pdf': 'pdf', 'application/epub+zip': 'epub', 'application/msword': 'doc', 'text/plain': 'txt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'text/html': 'html',
+  'application/vnd.oasis.opendocument.text': 'odt', 'application/rtf': 'rtf', 'text/rtf': 'rtf'
+};
+const MASSIMO = 35 * 1024 * 1024;   // oltre, Google non accetta l'invio
+const INDIRIZZO = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/;
+
+function apri() {
+  return new Promise((si, no) => {
+    const r = indexedDB.open('borges', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('file', { keyPath: 'id' });
+      r.result.createObjectStore('dati');
+    };
+    r.onsuccess = () => si(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+
+async function archivio(nome, modo, azione) {
+  const db = await apri();
+  try {
+    return await new Promise((si, no) => {
+      const t = db.transaction(nome, modo);
+      const r = azione(t.objectStore(nome));
+      t.oncomplete = () => si(r && r.result);
+      t.onabort = t.onerror = () => no(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const tutti = async () => (await archivio('file', 'readonly', a => a.getAll())).sort((x, y) => x.quando - y.quando);
+const salva = f => archivio('file', 'readwrite', a => a.put(f));
+const togli = id => archivio('file', 'readwrite', a => a.delete(id));
+const leggiDato = k => archivio('dati', 'readonly', a => a.get(k));
+const scriviDato = (k, v) => archivio('dati', 'readwrite', a => a.put(v, k));
+
+/** Mette in coda un file condiviso. Stati: attesa, inviato, errore. */
+async function accoda(file) {
+  let nome = (file.name || 'documento').trim();
+  const est = nome.includes('.') ? nome.split('.').pop().toLowerCase() : '';
+  if (!FORMATI.includes(est) && PER_TIPO[file.type]) nome += '.' + PER_TIPO[file.type];
+  const f = { id: crypto.randomUUID(), nome, tipo: file.type, byte: file.size, quando: Date.now(), stato: 'attesa', errore: '' };
+  if (!FORMATI.includes(nome.split('.').pop().toLowerCase())) {
+    Object.assign(f, { stato: 'errore', errore: 'Formato non accettato: non è stato salvato.' });
+  } else if (file.size > MASSIMO) {
+    Object.assign(f, { stato: 'errore', errore: 'Supera 35 MB: condividilo con Google Drive, nella cartella «Borges in arrivo».' });
+  } else if (!file.size) {
+    Object.assign(f, { stato: 'errore', errore: 'Il file è vuoto o non è ancora stato scaricato sul telefono.' });
+  } else {
+    f.dati = await file.arrayBuffer();   // copia dei byte: il file originale puo' sparire
+  }
+  await salva(f);
+  return f;
+}
+
+function base64(dati) {
+  return new Promise((si, no) => {
+    const r = new FileReader();
+    r.onload = () => si(r.result.slice(r.result.indexOf(',') + 1));
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(new Blob([dati]));
+  });
+}
+
+/** Invia i file in attesa. Restituisce quanti ne restano; un errore di rete li lascia in coda. */
+async function invia() {
+  return navigator.locks.request('borges-invio', async () => {
+    const indirizzo = await leggiDato('indirizzo');
+    const coda = (await tutti()).filter(f => f.stato === 'attesa');
+    if (!indirizzo) return coda.length;
+    let restano = coda.length;
+    for (const f of coda) {
+      let r;
+      try {
+        // text/plain evita una richiesta preliminare che Google non accetta
+        const x = await fetch(indirizzo, {
+          method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ id: f.id, nome: f.nome, tipo: f.tipo, byte: f.byte, dati: await base64(f.dati) })
+        });
+        r = await x.json();
+      } catch (e) {
+        await salva({ ...f, errore: navigator.onLine ? 'Google non ha risposto: riprovo.' : '' });
+        break;
+      }
+      if (r.ok) {
+        await salva({ ...f, dati: null, stato: 'inviato', errore: '', quando: Date.now() });
+        restano--;
+      } else if (r.riprova) {
+        await salva({ ...f, errore: 'Non riuscito: ' + r.errore + '. Riprovo.' });
+      } else {
+        await salva({ ...f, stato: 'errore', errore: 'Rifiutato: ' + r.errore + '.' });
+        restano--;
+      }
+    }
+    for (const f of (await tutti()).filter(f => f.stato === 'inviato').slice(0, -20)) await togli(f.id);
+    return restano;
+  });
+}
