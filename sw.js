@@ -1,6 +1,6 @@
 /* Riceve i file dal menu Condividi, anche senza rete, e li invia quando la rete torna. */
 importScripts('coda.js');
-const VERSIONE = 'borges-5';
+const VERSIONE = 'borges-6';
 const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'borges-192.png', 'borges-512.png', 'borges-pieno-512.png'];
 
 self.addEventListener('install', e => {
