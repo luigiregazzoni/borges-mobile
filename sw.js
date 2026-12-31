@@ -1,7 +1,7 @@
 /* Riceve i file dal menu Condividi, anche senza rete, e li invia quando la rete torna. */
 importScripts('coda.js');
-const VERSIONE = 'borges-6';
-const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'borges-192.png', 'borges-512.png', 'borges-pieno-512.png'];
+const VERSIONE = 'borges-7';
+const PAGINE = ['./', 'index.html', 'coda.js', 'app.js', 'manifest.webmanifest', 'borges-blu-192.png', 'borges-blu-512.png', 'borges-blu-pieno-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSIONE).then(c => c.addAll(PAGINE.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
